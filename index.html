@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ロジックグリッド パズル</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  .cell-btn { width: 36px; height: 36px; font-size: 18px; border: 1px solid #374151; }
+  .cell-btn:focus { outline: 2px solid #60a5fa; }
+  body { background: #0f172a; }
+</style>
+</head>
+<body class="min-h-screen text-white p-4">
+<div class="max-w-4xl mx-auto">
+  <h1 class="text-3xl font-bold text-center mb-1">ロジックグリッド パズル</h1>
+  <p class="text-gray-400 text-center text-sm mb-4">ヒントを読んで○×を埋めて推理を完成させよう</p>
+
+  <div class="flex gap-3 mb-4 flex-wrap justify-center">
+    <button onclick="loadPuzzle(0)" id="pb0" class="px-4 py-2 bg-indigo-700 hover:bg-indigo-600 rounded-lg transition font-bold" aria-label="パズル1を選択">パズル 1</button>
+    <button onclick="loadPuzzle(1)" id="pb1" class="px-4 py-2 bg-gray-700 hover:bg-gray-600 rounded-lg transition" aria-label="パズル2を選択">パズル 2</button>
+    <button onclick="loadPuzzle(2)" id="pb2" class="px-4 py-2 bg-gray-700 hover:bg-gray-600 rounded-lg transition" aria-label="パズル3を選択">パズル 3</button>
+    <button onclick="checkAnswer()" class="px-4 py-2 bg-green-700 hover:bg-green-600 rounded-lg transition" aria-label="正誤確認">チェック</button>
+    <button onclick="showHintStep()" class="px-4 py-2 bg-yellow-700 hover:bg-yellow-600 rounded-lg transition" aria-label="ヒント表示">ヒント</button>
+    <button onclick="showSolution()" class="px-4 py-2 bg-red-800 hover:bg-red-700 rounded-lg transition" aria-label="正解表示">正解表示</button>
+    <button onclick="resetGrid()" class="px-4 py-2 bg-gray-600 hover:bg-gray-500 rounded-lg transition" aria-label="リセット">リセット</button>
+  </div>
+
+  <div class="flex gap-4 flex-wrap justify-center">
+    <div>
+      <div class="flex items-center gap-3 mb-3">
+        <div class="text-sm text-gray-400">タイム: <span id="timer" class="font-mono text-white">00:00</span></div>
+        <div id="feedback" class="text-sm font-bold"></div>
+      </div>
+      <div id="gridContainer" class="overflow-x-auto"></div>
+    </div>
+
+    <div class="bg-gray-800 rounded-xl p-4 max-w-xs">
+      <h2 class="font-bold mb-2 text-lg">ヒント</h2>
+      <div id="clues" class="space-y-2 text-sm text-gray-300"></div>
+      <div id="hintBox" class="mt-3 p-2 bg-yellow-900 rounded text-yellow-200 text-sm hidden"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const PUZZLES = [
+  {
+    title: '趣味と好きな食べ物',
+    rows: ['田中','鈴木','高橋','渡辺'],
+    cols: ['読書','料理','スポーツ','音楽','ピザ','ラーメン','寿司','カレー'],
+    groups: [
+      { label: '趣味', attrs: ['読書','料理','スポーツ','音楽'] },
+      { label: '食べ物', attrs: ['ピザ','ラーメン','寿司','カレー'] }
+    ],
+    solution: {
+      '田中': { '読書':1,'料理':0,'スポーツ':0,'音楽':0,'ピザ':0,'ラーメン':1,'寿司':0,'カレー':0 },
+      '鈴木': { '読書':0,'料理':1,'スポーツ':0,'音楽':0,'ピザ':0,'ラーメン':0,'寿司':1,'カレー':0 },
+      '高橋': { '読書':0,'料理':0,'スポーツ':1,'音楽':0,'ピザ':1,'ラーメン':0,'寿司':0,'カレー':0 },
+      '渡辺': { '読書':0,'料理':0,'スポーツ':0,'音楽':1,'ピザ':0,'ラーメン':0,'寿司':0,'カレー':1 }
+    },
+    clues: [
+      'ヒント1: 田中は本を読むのが好きで、麺類が好物です。',
+      'ヒント2: 鈴木は料理を趣味とし、日本料理が大好きです。',
+      'ヒント3: 高橋は体を動かすことが好きで、イタリア料理をよく食べます。',
+      'ヒント4: 渡辺は楽器を弾くのが趣味で、スパイシーな食べ物が好きです。',
+      'ヒント5: ピザを好む人は運動が趣味です。',
+      'ヒント6: 寿司が好きな人は家でよく料理をします。',
+    ],
+    hints: [
+      '田中は読書とラーメンの欄に○を入れてみましょう',
+      '鈴木は料理と寿司の欄に○を入れてみましょう',
+      '高橋はスポーツとピザの欄に○を入れてみましょう',
+      '渡辺は音楽とカレーの欄に○を入れてみましょう'
+    ]
+  },
+  {
+    title: '出身地と職業',
+    rows: ['佐藤','伊藤','山田','中村'],
+    cols: ['東京','大阪','京都','福岡','医者','教師','料理人','エンジニア'],
+    groups: [
+      { label: '出身地', attrs: ['東京','大阪','京都','福岡'] },
+      { label: '職業', attrs: ['医者','教師','料理人','エンジニア'] }
+    ],
+    solution: {
+      '佐藤': { '東京':1,'大阪':0,'京都':0,'福岡':0,'医者':0,'教師':1,'料理人':0,'エンジニア':0 },
+      '伊藤': { '東京':0,'大阪':1,'京都':0,'福岡':0,'医者':0,'教師':0,'料理人':1,'エンジニア':0 },
+      '山田': { '東京':0,'大阪':0,'京都':1,'福岡':0,'医者':1,'料理人':0,'教師':0,'エンジニア':0 },
+      '中村': { '東京':0,'大阪':0,'京都':0,'福岡':1,'医者':0,'教師':0,'料理人':0,'エンジニア':1 }
+    },
+    clues: [
+      'ヒント1: 東京出身の人は学校で働いています。',
+      'ヒント2: 大阪出身の人はレストランで働いています。',
+      'ヒント3: 京都出身の人は病院で働いています。',
+      'ヒント4: 福岡出身の人はソフトウェアを開発しています。',
+      'ヒント5: 佐藤は首都圏出身です。',
+      'ヒント6: 中村は九州出身でITが得意です。',
+    ],
+    hints: [
+      '東京出身→教師の関係から佐藤を絞り込みましょう',
+      '大阪出身→料理人で伊藤を特定できます',
+      '京都出身→医者で山田を特定できます',
+      '中村は残る福岡出身・エンジニアです'
+    ]
+  },
+  {
+    title: '好きな色とスポーツ',
+    rows: ['小林','加藤','松本','井上'],
+    cols: ['赤','青','緑','黄','サッカー','野球','テニス','水泳'],
+    groups: [
+      { label: '色', attrs: ['赤','青','緑','黄'] },
+      { label: 'スポーツ', attrs: ['サッカー','野球','テニス','水泳'] }
+    ],
+    solution: {
+      '小林': { '赤':1,'青':0,'緑':0,'黄':0,'サッカー':0,'野球':1,'テニス':0,'水泳':0 },
+      '加藤': { '赤':0,'青':1,'緑':0,'黄':0,'サッカー':0,'野球':0,'テニス':0,'水泳':1 },
+      '松本': { '赤':0,'青':0,'緑':1,'黄':0,'サッカー':1,'野球':0,'テニス':0,'水泳':0 },
+      '井上': { '赤':0,'青':0,'緑':0,'黄':1,'サッカー':0,'野球':0,'テニス':1,'水泳':0 }
+    },
+    clues: [
+      'ヒント1: 赤が好きな人はバットを使うスポーツをします。',
+      'ヒント2: 青が好きな人はプールでよく運動します。',
+      'ヒント3: 緑が好きな人はグラウンドでボールを蹴ります。',
+      'ヒント4: 黄色が好きな人はラケットを使います。',
+      'ヒント5: 小林は暖色系の色が好きで、チームスポーツをしています。',
+      'ヒント6: 加藤は海や川が好きで、涼しい色を好みます。',
+    ],
+    hints: [
+      '赤→野球の関係から小林を絞り込みましょう',
+      '青→水泳で加藤を特定できます',
+      '緑→サッカーで松本を特定できます',
+      '井上は黄色・テニスです'
+    ]
+  }
+];
+
+let currentPuzzle = 0;
+let grid = {};
+let hintIndex = 0;
+let timerInterval = null;
+let seconds = 0;
+let solved = false;
+
+function loadPuzzle(idx) {
+  currentPuzzle = idx;
+  hintIndex = 0;
+  solved = false;
+  grid = {};
+  seconds = 0;
+  clearInterval(timerInterval);
+  timerInterval = setInterval(() => {
+    if (!solved) {
+      seconds++;
+      const m = String(Math.floor(seconds/60)).padStart(2,'0');
+      const s = String(seconds%60).padStart(2,'0');
+      document.getElementById('timer').textContent = m + ':' + s;
+    }
+  }, 1000);
+
+  document.getElementById('feedback').textContent = '';
+  document.getElementById('hintBox').classList.add('hidden');
+  ['pb0','pb1','pb2'].forEach((id,i) => {
+    document.getElementById(id).className = i === idx
+      ? 'px-4 py-2 bg-indigo-700 hover:bg-indigo-600 rounded-lg transition font-bold'
+      : 'px-4 py-2 bg-gray-700 hover:bg-gray-600 rounded-lg transition';
+  });
+
+  renderGrid();
+  renderClues();
+}
+
+function renderClues() {
+  const p = PUZZLES[currentPuzzle];
+  document.getElementById('clues').innerHTML = p.clues.map((c,i) =>
+    `<div class="p-2 bg-gray-700 rounded text-xs">${c}</div>`
+  ).join('');
+}
+
+function cellState(row, col) {
+  return (grid[row] && grid[row][col]) || 0; // 0=empty, 1=circle, -1=cross
+}
+
+function cycleCell(row, col) {
+  if (!grid[row]) grid[row] = {};
+  const cur = grid[row][col] || 0;
+  grid[row][col] = cur === 0 ? 1 : cur === 1 ? -1 : 0;
+  renderGrid();
+}
+
+function renderGrid() {
+  const p = PUZZLES[currentPuzzle];
+  const { rows, cols, groups } = p;
+
+  let html = '<table class="border-collapse bg-gray-900 rounded-lg overflow-hidden">';
+
+  // Header row - group labels
+  html += '<thead><tr><th class="w-20"></th>';
+  groups.forEach(g => {
+    html += `<th colspan="${g.attrs.length}" class="text-center text-xs text-gray-400 py-1 px-2 border border-gray-700 bg-gray-800">${g.label}</th>`;
+  });
+  html += '</tr><tr><th class="w-20 text-xs text-gray-400 px-2">名前</th>';
+  cols.forEach(c => {
+    html += `<th class="text-xs text-gray-300 px-1 py-1 border border-gray-700 bg-gray-800" style="writing-mode:vertical-rl;min-width:36px;height:60px">${c}</th>`;
+  });
+  html += '</tr></thead><tbody>';
+
+  rows.forEach((row, ri) => {
+    html += `<tr class="${ri % 2 === 0 ? 'bg-gray-900' : 'bg-gray-850'}">`;
+    html += `<td class="text-sm font-bold px-2 py-1 border border-gray-700 text-gray-200">${row}</td>`;
+    cols.forEach((col, ci) => {
+      const state = cellState(row, col);
+      const symbol = state === 1 ? '○' : state === -1 ? '×' : '';
+      const color = state === 1 ? 'text-green-400' : state === -1 ? 'text-red-400' : 'text-gray-600';
+      // Add thicker border between groups
+      const groupBorder = groups[0].attrs.length === ci ? 'border-l-2 border-l-indigo-500' : '';
+      html += `<td class="border border-gray-700 ${groupBorder} text-center p-0">
+        <button class="cell-btn ${color} bg-transparent hover:bg-gray-700 rounded transition font-bold"
+          onclick="cycleCell('${row}','${col}')"
+          aria-label="${row}の${col}: ${symbol || '空白'}"
+          role="gridcell">${symbol}</button>
+      </td>`;
+    });
+    html += '</tr>';
+  });
+
+  html += '</tbody></table>';
+  document.getElementById('gridContainer').innerHTML = html;
+}
+
+function checkAnswer() {
+  const p = PUZZLES[currentPuzzle];
+  let correct = 0, total = 0, wrong = 0;
+
+  p.rows.forEach(row => {
+    p.cols.forEach(col => {
+      total++;
+      const userVal = cellState(row, col);
+      const solVal = p.solution[row][col];
+      if (userVal === 0) return; // skip empty
+      if ((userVal === 1 && solVal === 1) || (userVal === -1 && solVal === 0)) {
+        correct++;
+      } else {
+        wrong++;
+      }
+    });
+  });
+
+  const needed = p.rows.length * p.cols.length;
+  const filled = p.rows.reduce((acc, row) => acc + p.cols.filter(col => cellState(row, col) !== 0).length, 0);
+
+  let msg = '';
+  if (wrong > 0) {
+    msg = `❌ ${wrong}箇所間違いがあります`;
+    document.getElementById('feedback').className = 'text-sm font-bold text-red-400';
+  } else if (filled < needed) {
+    msg = `△ 正しいです！まだ${needed - filled}箇所未入力があります`;
+    document.getElementById('feedback').className = 'text-sm font-bold text-yellow-400';
+  } else {
+    msg = `✅ 完全正解！ タイム: ${document.getElementById('timer').textContent}`;
+    document.getElementById('feedback').className = 'text-sm font-bold text-green-400';
+    solved = true;
+    clearInterval(timerInterval);
+  }
+  document.getElementById('feedback').textContent = msg;
+}
+
+function showHintStep() {
+  const p = PUZZLES[currentPuzzle];
+  const box = document.getElementById('hintBox');
+  if (hintIndex < p.hints.length) {
+    box.textContent = `ヒント ${hintIndex+1}: ${p.hints[hintIndex]}`;
+    box.classList.remove('hidden');
+    hintIndex++;
+  } else {
+    box.textContent = 'これ以上のヒントはありません。正解表示を使ってください。';
+  }
+}
+
+function showSolution() {
+  const p = PUZZLES[currentPuzzle];
+  p.rows.forEach(row => {
+    if (!grid[row]) grid[row] = {};
+    p.cols.forEach(col => {
+      grid[row][col] = p.solution[row][col] === 1 ? 1 : -1;
+    });
+  });
+  solved = true;
+  clearInterval(timerInterval);
+  renderGrid();
+  document.getElementById('feedback').textContent = '正解を表示しました';
+  document.getElementById('feedback').className = 'text-sm font-bold text-blue-400';
+}
+
+function resetGrid() {
+  grid = {};
+  hintIndex = 0;
+  seconds = 0;
+  solved = false;
+  clearInterval(timerInterval);
+  timerInterval = setInterval(() => {
+    if (!solved) {
+      seconds++;
+      const m = String(Math.floor(seconds/60)).padStart(2,'0');
+      const s = String(seconds%60).padStart(2,'0');
+      document.getElementById('timer').textContent = m + ':' + s;
+    }
+  }, 1000);
+  document.getElementById('feedback').textContent = '';
+  document.getElementById('hintBox').classList.add('hidden');
+  renderGrid();
+}
+
+loadPuzzle(0);
+</script>
+</body>
+</html>
